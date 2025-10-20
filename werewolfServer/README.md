@@ -25,7 +25,7 @@ POST
 
 ### /werewolf/action
 - role : 角色类型 (必需)
-- killId : 狼人杀人目标ID (狼人角色可选)
+- killId : 杀人目标ID (狼人、猎人开枪、法官投票角色可选)
 - verifiedId : 预言家查验目标ID (预言家角色可选)
 - poisonId : 女巫毒人目标ID (女巫角色可选)
 - saveId : 女巫救人目标ID (女巫角色可选)
@@ -36,7 +36,7 @@ POST
   "verifyResult": bool,
   "poisoned": id,
   "saved": id,
-  "aliveIds": [存活玩家ID列表]
+  "aliveIds": [存活玩家ID列表],
 }
 
 {
@@ -62,11 +62,6 @@ POST
 }
 
 ### /werewolf/end_round
-- voteToDie : 投死玩家id
-- speech : 真人玩家发言内容（可选）
-
-- speech : NPC玩家发言内容（可选）
-
 
 
 

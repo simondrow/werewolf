@@ -40,6 +40,12 @@ export default function GamePage({ players = [] }: Props) {
   const [voteResult, setVoteResult] = useState<Record<number, number>>({});
 
   const [currentNpcIndex, setCurrentNpcIndex] = useState(0);
+  const [voteToDieId, setVoteToDie] = useState<number | null>(null);
+  const [deadId, setDeadId] = useState<number | null>(null);
+  const [shootId, setShootId] = useState<number | null>(null);
+  const [roundEndedPlayerStates, setRoundEndedPlayerStates] = useState<
+    Record<number, boolean>
+  >({});
 
   useEffect(() => {
     setPlayerStates(
@@ -148,9 +154,32 @@ export default function GamePage({ players = [] }: Props) {
       const res = await getSpeech(npc.id);
 
       const npcWords = `${npc.id}号${npc.name}说: ${res.speech}`;
-      setSpeechLog((prev) => [...prev, npcWords]);
+      setSpeechLog((prev) => [npcWords, ...prev]); // Add new speech at the beginning
       setCurrentNpcIndex((prevIndex) => prevIndex + 1);
       message.success(`${npc.id}号${npc.name}发言完成`);
+    } catch (error: any) {
+      message.error(`NPC发言失败：${error.message}`);
+    }
+  }
+
+  async function handleDeadSpeech() {
+    try {
+      const player = playerStates.find((p) => p.id === deadId);
+      if (deadId === null || player === null) {
+        message.warning(`${deadId}号NPC不存在！`);
+        return;
+      }
+
+      console.log(`${deadId}号NPC发表遗言言`);
+      const res = await getSpeech(deadId);
+
+      const npcWords = `${deadId}号${getPlayerNameById(deadId)}说: ${
+        res.speech
+      }`;
+      setSpeechLog((prev) => [npcWords, ...prev]); // Add new speech at the beginning
+      setCurrentNpcIndex((prevIndex) => prevIndex + 1);
+      message.success(`${deadId}号发表遗言完成`);
+      setDeadId(null);
     } catch (error: any) {
       message.error(`NPC发言失败：${error.message}`);
     }
@@ -169,7 +198,10 @@ export default function GamePage({ players = [] }: Props) {
       message.error(`${id}号玩家发言失败：${error.message}`);
     }
     setSpeechText((prev) => ({ ...prev, [id]: "" }));
-    setSpeechLog((prev) => [...prev, `${id}号玩家：${text}`]);
+    setSpeechLog((prev) => [
+      `${id}号${getPlayerNameById(id)}说：${text}`,
+      ...prev,
+    ]);
   }
 
   async function handleNpcVote() {
@@ -187,33 +219,62 @@ export default function GamePage({ players = [] }: Props) {
     }
   }
 
-  async function endRoundWithLastWords() {
+  async function handleHunterAction() {
     try {
-      let killId: number | null = null;
-      if (hasOpId()) {
-        killId = opId;
-      } else if (hasPoisonId()) {
-        killId = poisonId;
-      }
-      if (killId === null) {
-        message.warning("结束回合但未输入目标玩家编号，动作无效！");
+      if (shootId === null && hasHumanHunter()) {
+        message.warning("猎人，你要开枪杀死哪个玩家？");
         return;
       }
+      const params = shootId ? { killId: shootId } : undefined;
+      const res = await getAction("hunter", params);
+      message.success(res.msg);
 
-      await endRound(killId ?? 0);
-      if (hasOpId()) {
-        setPlayerStates((prev) =>
-          prev.map((p) => (p.id === killId ? { ...p, alive: false } : p))
-        );
-      }
+      console.log("res.aliveIds = ", res.aliveIds);
+      const aliveIdArray = res.aliveIds.map(Number);
+      setPlayerStates((prev) =>
+        prev.map((p) => {
+          return aliveIdArray.includes(p.id) ? p : { ...p, alive: false };
+        })
+      );
+      setShootId(null);
+    } catch (error: any) {
+      message.error(error.message);
+    }
+  }
 
-      setOpId(null);
-      setPoisonId(null);
-      setSpeakingId(null);
+  async function handleVoteToDie() {
+    try {
+      const params = { killId: voteToDieId };
+      const res = await getAction("judge", params); // Removed the argument as the API expects no parameters
+      message.success(res.msg);
+
+      console.log("res.aliveIds = ", res.aliveIds);
+      const aliveIdArray = res.aliveIds.map(Number);
+      setPlayerStates((prev) =>
+        prev.map((p) => {
+          return aliveIdArray.includes(p.id) ? p : { ...p, alive: false };
+        })
+      );
+      setVoteToDie(null);
+    } catch (error: any) {
+      message.error(error.message);
+    }
+  }
+
+  async function endRoundToNext() {
+    try {
+      const res = await endRound();
       setVoteResult({});
       setSpeechLog([]);
       setCurrentNpcIndex(0);
-      message.success("本轮结束，开始下一轮游戏！！");
+      message.success(res.msg);
+
+      // 记录本轮结束时的玩家存活状态
+      const currentAliveStates: Record<number, boolean> = {};
+      playerStates.forEach((player) => {
+        currentAliveStates[player.id] = player.alive;
+      });
+      setRoundEndedPlayerStates(currentAliveStates);
 
       // Check victory conditions
       const werewolvesAlive = playerStates.filter(
@@ -229,7 +290,7 @@ export default function GamePage({ players = [] }: Props) {
         message.success("狼人胜利！");
       }
     } catch (error: any) {
-      message.error(`NPC投票失败：${error.message}`);
+      message.error(`结束回合失败：${error.message}`);
     }
   }
 
@@ -255,6 +316,11 @@ export default function GamePage({ players = [] }: Props) {
     return hasHumanPlayerWithRole("预言家");
   };
 
+  // 检查真人玩家中是否存在猎人
+  const hasHumanHunter = (): boolean => {
+    return hasHumanPlayerWithRole("猎人");
+  };
+
   // 检查真人玩家中是否存在女巫
   const hasHumanWitch = (): boolean => {
     return hasHumanPlayerWithRole("女巫");
@@ -265,7 +331,7 @@ export default function GamePage({ players = [] }: Props) {
     const targetName = targetId ? getPlayerNameById(targetId) : "";
     if (targetId) {
       return `投了 ${targetId}号${targetName}`;
-    } else { 
+    } else {
       return `未投票`;
     }
   };
@@ -273,6 +339,33 @@ export default function GamePage({ players = [] }: Props) {
   const handleActionClick = (action: string, callback: () => void) => {
     setActiveAction(action);
     callback();
+  };
+
+  const debounceClick = (callback: () => void, delay: number = 2000) => {
+    let isCooldown = false;
+
+    return () => {
+      if (isCooldown) {
+        // 处于冷却期，丢弃后续点击并给出提示
+        if (typeof message !== "undefined" && message.info) {
+          message.info("操作正在处理中，请勿重复点击。");
+        } else {
+          console.warn("操作正在处理中，请勿重复点击。");
+        }
+        return;
+      }
+
+      // 1. 立即进入冷却期，锁定后续点击
+      isCooldown = true;
+
+      // 2. 执行回调函数
+      callback();
+
+      // 3. 在延迟后解除冷却
+      setTimeout(() => {
+        isCooldown = false;
+      }, delay);
+    };
   };
 
   return (
@@ -316,7 +409,7 @@ export default function GamePage({ players = [] }: Props) {
                       )
                     }
                   >
-                    {p.showRole ? p.role : "显示身份"}
+                    {p.showRole || !p.alive ? p.role : "显示身份"}
                   </Button>
                 )}
               </div>
@@ -353,57 +446,157 @@ export default function GamePage({ players = [] }: Props) {
                   backgroundColor:
                     activeAction === "werewolf" ? "#e6f7ff" : "#fff",
                 }}
-                onClick={() =>
+                onClick={debounceClick(() =>
                   handleActionClick("werewolf", handleWerewolfAction)
-                }
+                )}
               >
                 狼人行动
               </Button>
-              <Button
-                style={{
-                  backgroundColor: activeAction === "seer" ? "#e6f7ff" : "#fff",
-                }}
-                onClick={() => handleActionClick("seer", handleSeerAction)}
-              >
-                预言家行动
-              </Button>
-              <Button
-                style={{
-                  backgroundColor:
-                    activeAction === "witch" ? "#e6f7ff" : "#fff",
-                }}
-                onClick={() => handleActionClick("witch", handleWitchAction)}
-              >
-                女巫行动
-              </Button>
+              {playerStates.some(
+                (p) =>
+                  p.role === "seer" && (roundEndedPlayerStates[p.id] ?? true)
+              ) && (
+                <Button
+                  style={{
+                    backgroundColor:
+                      activeAction === "seer" ? "#e6f7ff" : "#fff",
+                  }}
+                  onClick={debounceClick(() =>
+                    handleActionClick("seer", handleSeerAction)
+                  )}
+                >
+                  预言家行动
+                </Button>
+              )}
+              {playerStates.some(
+                (p) =>
+                  p.role === "witch" && (roundEndedPlayerStates[p.id] ?? true)
+              ) && (
+                <Button
+                  style={{
+                    backgroundColor:
+                      activeAction === "witch" ? "#e6f7ff" : "#fff",
+                  }}
+                  onClick={debounceClick(() =>
+                    handleActionClick("witch", handleWitchAction)
+                  )}
+                >
+                  女巫行动
+                </Button>
+              )}
               <Button
                 style={{
                   backgroundColor:
                     activeAction === "speech" ? "#e6f7ff" : "#fff",
                 }}
-                onClick={() => handleActionClick("speech", handleNpcSpeech)}
+                onClick={debounceClick(() =>
+                  handleActionClick("speech", handleNpcSpeech)
+                )}
               >
                 NPC轮流发言（多次点击）
               </Button>
+              {playerStates.some(
+                (p) =>
+                  p.role === "hunter" && (roundEndedPlayerStates[p.id] ?? true)
+              ) && (
+                <div style={{ display: "flex", alignItems: "center" }}>
+                  <Button
+                    style={{
+                      backgroundColor:
+                        activeAction === "hunter" ? "#e6f7ff" : "#fff",
+                    }}
+                    onClick={debounceClick(() => {
+                      if (!shootId && hasHumanHunter()) {
+                        message.warning("请输入有效的玩家编号");
+                        return;
+                      }
+                      handleActionClick("hunter", handleHunterAction);
+                    })}
+                  >
+                    猎人开枪杀 {shootId || "?"} 号
+                  </Button>
+                  <Input
+                    placeholder="#"
+                    style={{ width: 40, marginLeft: 8 }}
+                    value={shootId ? shootId.toString() : ""}
+                    onChange={(e) => setShootId(Number(e.target.value))}
+                  />
+                </div>
+              )}
               <Button
                 style={{
                   backgroundColor:
                     activeAction === "npcVote" ? "#e6f7ff" : "#fff",
                 }}
-                onClick={() => handleActionClick("npcVote", handleNpcVote)}
+                onClick={debounceClick(() =>
+                  handleActionClick("npcVote", handleNpcVote)
+                )}
               >
                 NPC投票
               </Button>
+
+              <div
+                style={{ display: "flex", alignItems: "center", marginLeft: 8 }}
+              >
+                <Button
+                  style={{
+                    backgroundColor:
+                      activeAction === "voteToDie" ? "#e6f7ff" : "#fff",
+                  }}
+                  onClick={debounceClick(() => {
+                    if (!voteToDieId) {
+                      message.warning("请输入有效的玩家编号");
+                      return;
+                    }
+                    handleActionClick("voteToDie", handleVoteToDie);
+                  })}
+                >
+                  投死 {voteToDieId || "?"} 号
+                </Button>
+                <Input
+                  placeholder="#"
+                  style={{ width: 40, marginLeft: 8 }}
+                  value={voteToDieId ? voteToDieId.toString() : ""}
+                  onChange={(e) => setVoteToDie(Number(e.target.value))}
+                />
+              </div>
+
+              <div
+                style={{ display: "flex", alignItems: "center", marginLeft: 8 }}
+              >
+                <Button
+                  style={{
+                    backgroundColor:
+                      activeAction === "deadSpeech" ? "#e6f7ff" : "#fff",
+                  }}
+                  onClick={debounceClick(() => {
+                    if (!deadId) {
+                      message.warning("请输入有效的玩家编号");
+                      return;
+                    }
+                    handleActionClick("deadSpeech", handleDeadSpeech);
+                  })}
+                >
+                  {deadId || "?"} 号NPC发表遗言
+                </Button>
+                <Input
+                  placeholder="#"
+                  style={{ width: 40, marginLeft: 8 }}
+                  value={deadId ? deadId.toString() : ""}
+                  onChange={(e) => setDeadId(Number(e.target.value))}
+                />
+              </div>
+
               <Button
                 style={{
                   backgroundColor:
                     activeAction === "endRound" ? "#e6f7ff" : "#fff",
                 }}
-                onClick={() =>
-                  handleActionClick("endRound", endRoundWithLastWords)
-                }
+                onClick={debounceClick(() =>
+                  handleActionClick("endRound", endRoundToNext)
+                )}
               >
-                输入被投死玩家&本轮结束
+                结束并开始下一轮
               </Button>
             </Space>
 
@@ -431,14 +624,14 @@ export default function GamePage({ players = [] }: Props) {
                   }}
                 />
                 <Button
-                  onClick={() => {
+                  onClick={debounceClick(() => {
                     if (!speakingId) return message.warning("请先输入玩家编号");
                     submitSpeech(
                       speakingId ?? 0,
                       speakingId ? speechText[speakingId] : ""
                     );
                     setSpeakingId(null);
-                  }}
+                  })}
                 >
                   提交发言
                 </Button>

@@ -21,15 +21,20 @@ const ROLE_LABELS: Record<RoleKey, string> = {
   werewolf: "狼人",
 };
 
+const MAX_COUNTS: Record<RoleKey, number> = {
+  seer: 1,
+  witch: 1,
+  hunter: 1,
+  villager: 5, // Maximum 5 villagers
+  werewolf: 4, // Maximum 4 werewolves
+};
+
 const DEFAULT_COUNTS: Record<RoleKey, number> = {
   seer: 1,
   witch: 1,
-  // hunter: 1,
-  hunter: 0,
-  // villager: 5,
-  villager: 3,
-  // werewolf: 4,
-  werewolf: 1,
+  hunter: 1,
+  villager: 3, // Default 3 villagers
+  werewolf: 2, // Default 2 werewolves
 };
 
 const NPC_NAMES = [
@@ -85,7 +90,7 @@ export default function RoleSetup({ onStart }: Props) {
   const [assigned, setAssigned] = useState<boolean>(false);
   const [visibleRoles, setVisibleRoles] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(false);
-  const [aiModel, setAiModel] = useState<string>("deepSeek");
+  const [aiModel, setAiModel] = useState<string>("deepseek-v3");
 
   function updateCount(key: RoleKey, value: number) {
     setCounts((prev: Record<RoleKey, number>) => ({
@@ -205,15 +210,19 @@ export default function RoleSetup({ onStart }: Props) {
                   }}
                 >
                   <div>{ROLE_LABELS[k]}</div>
-                  <Input
-                    type="number"
-                    min={0}
+                  <select
                     value={counts[k]}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+                    onChange={(e: React.ChangeEvent<HTMLSelectElement>) =>
                       updateCount(k, Number(e.target.value))
                     }
                     style={{ width: 88 }}
-                  />
+                  >
+                    {Array.from({ length: MAX_COUNTS[k] + 1 }, (_, i) => (
+                      <option key={i} value={i}>
+                        {i}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </Card>
             ))}
@@ -233,8 +242,9 @@ export default function RoleSetup({ onStart }: Props) {
                 value={aiModel}
                 onChange={(e) => setAiModel(e.target.value)}
               >
-                <option value="deepseek-v3.1">deepseek-v3.1</option>
                 <option value="deepseek-v3">deepseek-v3</option>
+                <option value="deepseek-v3.1">deepseek-v3.1</option>
+                <option value="x-ai/grok-4-fast:free">x-ai-grok</option>
                 <option value="qwen3-max">"qwen3-max"</option>
                 <option value="qwen-plus">"qwen-plus"</option>
               </select>
@@ -245,18 +255,8 @@ export default function RoleSetup({ onStart }: Props) {
         <Divider />
 
         <div style={{ marginBottom: 12 }}>
-          <Text strong>真人玩家设置</Text>
-          <Space style={{ marginTop: 8 }}>
-            <Input
-              type="number"
-              min={0}
-              max={total}
-              value={humanCount}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
-                handleHumanCountChange(Number(e.target.value))
-              }
-              style={{ width: 120 }}
-            />
+          <Text strong>真人玩家设置: {humanCount}人</Text>
+          <Space style={{ marginTop: 8, marginLeft: 8 }}>
             <Button
               onClick={() => {
                 handleHumanCountChange(Math.min(total, humanCount + 1));

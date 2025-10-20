@@ -1,6 +1,6 @@
 // 定义API基础URL
-const API_BASE_URL = "http://localhost:3000";
-// const API_BASE_URL = "http://47.86.32.112:3000";
+// const API_BASE_URL = "http://localhost:3000";
+const API_BASE_URL = "http://47.86.32.112:3000";
 
 export async function initializePlayers(data: {
   age: number;
@@ -59,13 +59,8 @@ export async function getNpcVote() {
   return res.json();
 }
 
-export async function endRound(id: number, speech?: string) {
+export async function endRound() {
   const url = new URL(`${API_BASE_URL}/werewolf/end_round`);
-  url.searchParams.set("voteToDie", String(id));
-  if (speech) {
-    url.searchParams.set("speech", speech);
-  }
-
   const res = await fetch(url.toString(), { method: "GET" });
   if (!res.ok) {
     throw new Error(res.statusText);

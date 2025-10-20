@@ -27,6 +27,10 @@ const ROLES = {
     role: "werewolf",
     cnName: "狼人",
   },
+  JUDGE: {
+    role: "judge",
+    cnName: "法官",
+  },
 };
 
 module.exports = ROLES;
