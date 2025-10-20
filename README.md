@@ -1,11 +1,11 @@
 # werewolf
-AI狼人杀
+AI-powered Werewolf //AI狼人杀
 
 ## werewolfPage
-前端网页，UI操作
+Front-end web page, UI operation //前端网页，UI操作
 
 ## werewolfServer
-后端服务，调用大模型
+Backend service, invoking large language models //后端服务，调用大模型
 
 
 
